@@ -1,7 +1,7 @@
 /* Saturn Collections: one simple rule.
    Ask the site for the fresh copy. If it hasn't arrived after 4 seconds, show the saved copy
    instead (the fresh one is still saved for next time). Anime/manga covers never change, and
-   the site's code and styles (assets/app.js, app.css) carry their version in the link, so once
+   the site's code and styles (assets/app.js, app.css) and game covers carry their version in the link, so once
    saved those are used straight away. */
 const C='sc-v3';
 self.addEventListener('install',()=>self.skipWaiting());
@@ -12,8 +12,9 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
 self.addEventListener('fetch',e=>{
   const r=e.request;if(r.method!=='GET')return;
   const u=new URL(r.url);if(u.origin!==location.origin)return;
-  // versioned code and styles: a new version has a new link, so a saved copy is always right
-  if(/\/assets\/app\.(js|css)$/.test(u.pathname)&&u.searchParams.get('v')){
+  // versioned files: the code and styles, and covers with ?v= (games, DLCs). A new version has a new link,
+  // so a saved copy is always right
+  if((/\/assets\/app\.(js|css)$/.test(u.pathname)||/\/covers\//.test(u.pathname))&&u.searchParams.get('v')){
     e.respondWith((async()=>{
       const c=await caches.open(C),hit=await c.match(r);if(hit)return hit;
       const res=await fetch(r);
