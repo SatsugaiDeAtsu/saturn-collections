@@ -1925,7 +1925,7 @@ async function nowPlaying(){if(!SET.workerUrl)return;const b=$('#npb');if(!b)ret
 nowPlaying();setInterval(()=>{if(!document.hidden)nowPlaying()},60000);
 
 /* ---------- writing: stories, articles, other, private drafts ---------- */
-const WSEC=[['stories','Stories'],['wip','Works in progress'],['articles','Articles'],['other','Other']];
+const WSEC=[['stories','Stories'],['articles','Articles'],['wip','Works in progress'],['other','Other']];
 const WST={complete:'Complete',ongoing:'Ongoing',hiatus:'On hiatus'};
 const PEN=()=>SET.penName||'Rajeel Javed';
 let works=[];
