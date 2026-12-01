@@ -2219,6 +2219,89 @@ def update_medium():
                      'tags': [c.text for c in it.findall('category')], 'words': len(txt.split()),
                      'blurb': ' '.join(txt.split()[:40])}
     site['stories'] = sorted(old.values(), key=lambda s: s['date'], reverse=True)
+    import_medium_posts(root, ns)
+
+
+def medium_to_chapters(body, title):
+    """Medium's post HTML -> chapters for the site's reader: paragraphs, headings, quotes, emphasis and breaks kept;
+    pictures and Medium's own markup dropped. A post with two or more sub-headings is split into chapters there."""
+    body = re.sub(r'<figure.*?</figure>', '', body, flags=re.S)
+    body = re.sub(r'<img[^>]*>', '', body)
+    first = re.match(r'\s*<h[1-4][^>]*>(.*?)</h[1-4]>', body, re.S)
+    if first and re.sub(r'\W+', '', html.unescape(re.sub(r'<[^>]+>', '', first.group(1))).lower()) == re.sub(r'\W+', '', title.lower()):
+        body = body[first.end():]  # Medium repeats the title at the top
+    body = re.sub(r'<(/?)(p|em|strong|blockquote|hr|br|h3|h4)\b[^>]*>', r'<\1\2>', body)
+    body = re.sub(r'<(?!/?(p|em|strong|blockquote|hr|br|h3|h4)\b)[^>]+>', '', body)
+    body = re.sub(r'<h4>', '<h3>', body).replace('</h4>', '</h3>')
+    body = re.sub(r'<p>\s*</p>', '', body)
+    heads = list(re.finditer(r'<h3>(.*?)</h3>', body, re.S))
+    if len(heads) < 2:
+        return [{'t': '', 'h': body.strip()}]
+    out, intro = [], body[:heads[0].start()].strip()
+    for n, m in enumerate(heads):
+        end = heads[n + 1].start() if n + 1 < len(heads) else len(body)
+        h = body[m.end():end].strip()
+        if n == 0 and intro:
+            h = intro + '\n' + h
+        out.append({'t': html.unescape(re.sub(r'<[^>]+>', '', m.group(1))).strip(), 'h': h})
+    return out
+
+
+def import_medium_posts(root, ns):
+    """A post on Medium that isn't on the site yet becomes a full piece here (data/writing.json + its chapters),
+    so it can be read and edited on the site like the others. Its first picture becomes the cover."""
+    wpath = os.path.join(DATA, 'writing.json')
+    wj = load_json(wpath, {'works': []})
+    works = wj.setdefault('works', [])
+    key = lambda t: re.sub(r'\W+', '', str(t or '').lower())
+    have_links = {str(w.get('medium', '')).split('?')[0] for w in works}
+    have_titles = {key(w.get('t')) for w in works}
+    added = []
+    for it in root.iter('item'):
+        link = (it.findtext('link') or '').split('?')[0]
+        title = html.unescape(it.findtext('title') or '').strip()
+        if not title or link in have_links or key(title) in have_titles:
+            continue
+        body = it.findtext('content:encoded', '', ns)
+        tags = [c.text for c in it.findall('category') if c.text]
+        wid = re.sub(r'-+', '-', re.sub(r'[^a-z0-9]+', '-', title.lower())).strip('-')[:60] or 'piece'
+        while any(w['id'] == wid for w in works):
+            wid += '-2'
+        chs = medium_to_chapters(body, title)
+        words = [len(html.unescape(re.sub(r'<[^>]+>', ' ', c['h'])).split()) for c in chs]
+        try:
+            date = datetime.strptime(it.findtext('pubDate'), '%a, %d %b %Y %H:%M:%S %Z').strftime('%Y-%m-%d')
+        except Exception:
+            date = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+        cover = ''
+        img = re.search(r'<img[^>]+src="([^"]+)"', body)
+        if img:
+            try:
+                fp = os.path.join(os.path.dirname(DATA), 'covers', 'w', wid + '.jpg')
+                os.makedirs(os.path.dirname(fp), exist_ok=True)
+                from PIL import Image
+                import io
+                im = Image.open(io.BytesIO(get_bytes(img.group(1)))).convert('RGB')
+                if im.width > 900:
+                    im = im.resize((900, round(im.height * 900 / im.width)), Image.LANCZOS)
+                im.save(fp, 'JPEG', quality=85, optimize=True, progressive=True)
+                cover = f'covers/w/{wid}.jpg'
+            except Exception as e:
+                log('medium: cover not saved for', title, e)
+        txt = html.unescape(re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', chs[0]['h']))).strip()
+        sec = 'articles' if 'articles' in tags else 'stories'
+        with open(os.path.join(DATA, 'writing', wid + '.json'), 'w', encoding='utf-8') as f:
+            json.dump({'ch': chs}, f, ensure_ascii=False)
+        works.insert(0, {'id': wid, 't': title, 'sec': sec, 'st': 'complete', 'date': date, 'tags': tags,
+                         'blurb': ' '.join(txt.split()[:40]), 'words': sum(words), 'cover': cover, 'medium': link, 'pin': 0,
+                         'chn': [c['t'] for c in chs], 'chw': words, 'up': datetime.now(timezone.utc).strftime('%Y-%m-%d')})
+        have_links.add(link)
+        have_titles.add(key(title))
+        added.append(title)
+    if added:
+        with open(wpath, 'w', encoding='utf-8') as f:
+            json.dump(wj, f, ensure_ascii=False, separators=(',', ':'))
+        log('medium: added to the site as full pieces:', added)
 
 
 # ======================================================================
