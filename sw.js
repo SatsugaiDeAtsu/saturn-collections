@@ -30,6 +30,9 @@ self.addEventListener('fetch',e=>{
     if(hit&&/\/covers\/(a|m|u|r|s)\//.test(u.pathname))return hit;
     const net=fetch(r,{cache:'no-cache'}).then(res=>{if(res.ok)c.put(key,res.clone());return res});
     if(!hit)return net;
+    // other pictures (books, writing, DLCs): show the saved copy at once and refresh it in the background,
+    // so a changed cover appears on the next visit instead of every visit waiting on GitHub
+    if(r.destination==='image'||/\.(jpe?g|png|webp|gif)$/i.test(u.pathname)){e.waitUntil(net.catch(()=>{}));return hit}
     e.waitUntil(net.catch(()=>{}));
     return Promise.race([net.catch(()=>hit),new Promise(ok=>setTimeout(()=>ok(hit),4000))]);
   })());

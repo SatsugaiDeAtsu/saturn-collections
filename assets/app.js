@@ -117,12 +117,14 @@ function cover(title,img,extra,cls){
   if(bm){const v=+bm[1],five=!!bm[2];gold=five?v>=5:v>=10;pur=!gold&&(five?v>=4:v>=8)}
   return `<div class="cover ${cls||''}${gold?' gold':''}${pur?' pur':''}" style="--tc:${c}">${RING}<div class="ini">${esc(initials(title))}</div><div class="ct">${esc(title)}</div>${im}${extra||''}</div>`;
 }
-window.__imgFail=el=>{const n=+(el.dataset.try||0);if(n<4){el.dataset.try=n+1;const u=el.src.split('?')[0];setTimeout(()=>{el.src=u+'?r='+(n+1)},1500*(n+1));return}el.remove()};
+window.__imgFail=el=>{const n=+(el.dataset.try||0);if(n<4){el.dataset.try=n+1;const [u,q]=el.src.split('?');const v=(q||'').split('&').find(x=>x.startsWith('v='));setTimeout(()=>{el.src=u+'?'+(v?v+'&':'')+'r='+(n+1)},1500*(n+1));return}el.remove()};
 /* our own lazy loader: native loading="lazy" was stalling on some devices */
 const lazyIO='IntersectionObserver' in window?new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const i=e.target;lazyIO.unobserve(i);if(i.dataset.src){i.src=i.dataset.src;i.removeAttribute('data-src')}}}),{rootMargin:'800px 400px'}):null;
 // moving strips: load each cover while it is still about 5 covers away from showing (on both sides), so none appears blank
 const stripIO=mq=>mq.__io||(mq.__io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const i=e.target;mq.__io.unobserve(i);if(i.dataset.src){i.src=i.dataset.src;i.removeAttribute('data-src')}}}),{root:mq,rootMargin:'0px 520px'}));
-const lazyScan=()=>document.querySelectorAll('img[data-src]').forEach(i=>{if(i.__lz)return;i.__lz=1;const mq='IntersectionObserver' in window&&i.closest('.mq');if(mq)stripIO(mq).observe(i);else if(lazyIO)lazyIO.observe(i);else{i.src=i.dataset.src;i.removeAttribute('data-src')}});
+// pictures already shown in this visit go straight in when a page is opened again (no blank, no waiting to scroll)
+const SEEN=new Set();document.addEventListener('load',e=>{const t=e.target;if(t&&t.tagName==='IMG'&&t.naturalWidth)SEEN.add(t.getAttribute('src'))},true);
+const lazyScan=()=>document.querySelectorAll('img[data-src]').forEach(i=>{if(i.__lz)return;i.__lz=1;if(SEEN.has(i.dataset.src)){i.src=i.dataset.src;i.removeAttribute('data-src');return}const mq='IntersectionObserver' in window&&i.closest('.mq');if(mq)stripIO(mq).observe(i);else if(lazyIO)lazyIO.observe(i);else{i.src=i.dataset.src;i.removeAttribute('data-src')}});
 new MutationObserver(lazyScan).observe(document.documentElement,{childList:true,subtree:true});
 
 /* ---------- data model ---------- */
